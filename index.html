@@ -456,6 +456,11 @@ font-size:.86rem;letter-spacing:.04em;color:#c1d3d9
 #room[data-page=film] .brand img,#room[data-page=film] .brand span:before{display:none}
 }
 @media(orientation:landscape) and (max-height:600px){
+#room[data-page=film] .top{transition:opacity .15s ease}
+#room[data-page=film] .top.cinema{opacity:0;transition-duration:.3s}
+#room[data-page=film] .top.cinema #quality,#room[data-page=film] .top.cinema #close{pointer-events:none}
+#room[data-page=film] .top.cinema:has(:focus-visible){opacity:1}
+#room[data-page=film] .top.cinema:has(:focus-visible) :is(#quality,#close){pointer-events:auto}
 #quality{position:absolute;top:calc(var(--top) + 7px);left:var(--left);margin:0;background:#07293ed6}
 #quality button{color:#f5fbfb}
 #movie::-webkit-media-controls-panel{padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-right)}
@@ -463,6 +468,9 @@ font-size:.86rem;letter-spacing:.04em;color:#c1d3d9
 }
 @media(orientation:landscape) and (max-width:480px){
 #home.tap-needed .brand span{display:none}
+}
+@media(prefers-reduced-motion:reduce){
+#room[data-page=film] .top,#room[data-page=film] .top.cinema{transition:none}
 }
   </style>
 </head>
@@ -714,7 +722,7 @@ function get(i){
 if(pending.has(i)||appended.has(i)||data.has(i)||current===i)return;
 const [,begin,len]=parts[i],range='bytes='+begin+'-'+(begin+len-1);
 const ctl=new AbortController();
-const timer=setTimeout(()=>ctl.abort(),13500);
+const timer=setTimeout(()=>ctl.abort(),longRoundTrip?18500:13500);
 pending.set(i,ctl);
 const started=performance.now();
 fetch(file(info.name),{headers:{Range:range},credentials:'omit',signal:ctl.signal})
@@ -737,7 +745,7 @@ const t=queued.has(el)?queued.get(el):el.currentTime||s.hint||0;
 let at=0;
 while(at+1<parts.length&&parts[at+1][0]<=t+.00008)at++;
 const playingNow=(!el.paused||s.wanted)&&foreground(el);
-const end=Math.min(parts.length,at+(playingNow?5:1));
+const end=Math.min(parts.length,at+(playingNow?6:1));
 const want=[];
 if(!appended.has(0))want.push(0);
 for(let i=Math.max(1,at-1);i<end;i++){
@@ -938,6 +946,24 @@ function launched(){
 if(reel.muted&&reel.paused&&reel.currentTime===0&&!ended)showOffer(true);
 }
 window.addEventListener('pageshow',e=>{if(e.persisted){hold();if(place==='home')adapt()}});
+const fullBleed=matchMedia('(orientation: landscape) and (max-height:600px)');
+const filmTop=$('#room .top');
+let hideHeader=0;
+function showHeader(){
+clearTimeout(hideHeader);
+filmTop.classList.remove('cinema');
+if(!fullBleed.matches||place!=='film'||!playing(film)||film.readyState<3)return;
+hideHeader=setTimeout(()=>{
+if(fullBleed.matches&&place==='film'&&playing(film)&&film.readyState>=3&&!film.seeking&&msg.hidden)
+filmTop.classList.add('cinema');
+},2250);
+}
+for(const type of ['playing','pause','ended','waiting','seeking','seeked','canplay','error'])film.addEventListener(type,showHeader);
+for(const type of ['pointerdown','touchstart','mousemove','focusin','keydown']){
+document.addEventListener(type,()=>{if(place==='film'&&fullBleed.matches)showHeader()},{capture:true,passive:true});
+}
+window.addEventListener('resize',showHeader);
+if(fullBleed.addEventListener)fullBleed.addEventListener('change',showHeader);
 function spinner(el,show){
 if(media[place]!==el)return;
 clearTimeout(buffering);
